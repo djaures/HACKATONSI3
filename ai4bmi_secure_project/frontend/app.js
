@@ -1,0 +1,223 @@
+// JavaScript pour AI4BMI Secure
+
+const API_BASE_URL = 'http://127.0.0.1:8000';
+
+// Stockage du token
+let authToken = localStorage.getItem('auth_token');
+let currentUser = localStorage.getItem('current_user');
+
+// Éléments du DOM
+const loginSection = document.getElementById('login-section');
+const predictionSection = document.getElementById('prediction-section');
+const historySection = document.getElementById('history-section');
+const loginForm = document.getElementById('login-form');
+const predictionForm = document.getElementById('prediction-form');
+const logoutBtn = document.getElementById('logout-btn');
+const currentUserSpan = document.getElementById('current-user');
+
+// Messages
+const loginError = document.getElementById('login-error');
+const loginSuccess = document.getElementById('login-success');
+const predictionError = document.getElementById('prediction-error');
+const predictionResult = document.getElementById('prediction-result');
+
+// Historique des prédictions
+let predictionHistory = [];
+
+// Initialisation
+document.addEventListener('DOMContentLoaded', () => {
+    if (authToken && currentUser) {
+        showPredictionSection();
+    }
+    setupEventListeners();
+});
+
+function setupEventListeners() {
+    // Login
+    loginForm.addEventListener('submit', handleLogin);
+    
+    // Logout
+    logoutBtn.addEventListener('click', handleLogout);
+    
+    // Prédiction
+    predictionForm.addEventListener('submit', handlePrediction);
+}
+
+// Gestion du login
+async function handleLogin(e) {
+    e.preventDefault();
+    
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    
+    hideMessages();
+    
+    try {
+        const response = await fetch(`${API_BASE_URL}/login/json`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ username: username, password: password })
+        });
+        
+        if (!response.ok) {
+            throw new Error('Identifiants invalides');
+        }
+        
+        const data = await response.json();
+        
+        // Stocker le token
+        authToken = data.access_token;
+        currentUser = username;
+        localStorage.setItem('auth_token', authToken);
+        localStorage.setItem('current_user', currentUser);
+        
+        showLoginSuccess('Connexion réussie!');
+        showPredictionSection();
+        
+    } catch (error) {
+        showLoginError(error.message);
+    }
+}
+
+// Gestion du logout
+function handleLogout() {
+    authToken = null;
+    currentUser = null;
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('current_user');
+    
+    loginForm.reset();
+    predictionForm.reset();
+    hideResult();
+    
+    loginSection.classList.remove('hidden');
+    predictionSection.classList.add('hidden');
+    historySection.classList.add('hidden');
+}
+
+// Gestion de la prédiction
+async function handlePrediction(e) {
+    e.preventDefault();
+    
+    const temp = parseFloat(document.getElementById('temp').value);
+    const vib = parseFloat(document.getElementById('vib').value);
+    const curr = parseFloat(document.getElementById('curr').value);
+    
+    hideMessages();
+    
+    try {
+        const response = await fetch(`${API_BASE_URL}/predict/json`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${authToken}`
+            },
+            body: JSON.stringify({ temp: temp, vib: vib, curr: curr })
+        });
+        
+        const data = await response.json();
+        
+        if (!response.ok) {
+            if (data.detail) {
+                throw new Error(data.detail);
+            }
+            throw new Error('Erreur de prédiction');
+        }
+        
+        // Afficher le résultat
+        showPredictionResult(data.prediction);
+        
+        // Ajouter à l'historique
+        addToHistory({ temp, vib, curr, prediction: data.prediction, user: data.user });
+        
+    } catch (error) {
+        showPredictionError(error.message);
+    }
+}
+
+// Afficher la section de prédiction
+function showPredictionSection() {
+    loginSection.classList.add('hidden');
+    predictionSection.classList.remove('hidden');
+    historySection.classList.remove('hidden');
+    currentUserSpan.textContent = currentUser;
+    
+    // Afficher l'historique
+    renderHistory();
+}
+
+// Fonctions d'affichage des messages
+function showLoginError(message) {
+    loginError.textContent = message;
+    loginError.style.display = 'block';
+    loginSuccess.style.display = 'none';
+}
+
+function showLoginSuccess(message) {
+    loginSuccess.textContent = message;
+    loginSuccess.style.display = 'block';
+    loginError.style.display = 'none';
+}
+
+function showPredictionError(message) {
+    predictionError.textContent = message;
+    predictionError.style.display = 'block';
+    predictionResult.style.display = 'none';
+}
+
+function showPredictionResult(prediction) {
+    predictionResult.innerHTML = `
+        <h3>Résultat de la prédiction</h3>
+        <div class="prediction-value">${prediction}</div>
+    `;
+    predictionResult.style.display = 'block';
+    predictionError.style.display = 'none';
+}
+
+function hideResult() {
+    predictionResult.style.display = 'none';
+    predictionError.style.display = 'none';
+}
+
+function hideMessages() {
+    loginError.style.display = 'none';
+    loginSuccess.style.display = 'none';
+    predictionError.style.display = 'none';
+}
+
+// Gestion de l'historique
+function addToHistory(entry) {
+    entry.timestamp = new Date().toLocaleString();
+    predictionHistory.unshift(entry);
+    
+    // Limiter à 10 entrées
+    if (predictionHistory.length > 10) {
+        predictionHistory.pop();
+    }
+    
+    renderHistory();
+}
+
+function renderHistory() {
+    const historyList = document.getElementById('history-list');
+    
+    if (predictionHistory.length === 0) {
+        historyList.innerHTML = '<p style="color: #888; text-align: center;">Aucune prédiction effectuée</p>';
+        return;
+    }
+    
+    historyList.innerHTML = predictionHistory.map(item => `
+        <div class="history-item">
+            <div class="timestamp">${item.timestamp}</div>
+            <div class="data">
+                <strong>Temp:</strong> ${item.temp} | 
+                <strong>Vib:</strong> ${item.vib} | 
+                <strong>Courant:</strong> ${item.curr}
+            </div>
+            <div class="prediction">Prédiction: ${item.prediction}</div>
+        </div>
+    `).join('');
+}
+

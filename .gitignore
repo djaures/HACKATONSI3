@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Models (binary files - comment if you want to push them)
+*.joblib
+*.pkl
+*.h5
+
+# Environment
+.env
+*.key
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Duplicated files with newlines
+*\
+
